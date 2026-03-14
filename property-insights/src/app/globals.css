@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f3ebdf;
+  --foreground: #1f160e;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sora);
+  --font-mono: var(--font-ibm-plex-mono);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sora), sans-serif;
+}
+
+code {
+  font-family: var(--font-ibm-plex-mono), monospace;
+}
+
+.leaflet-container {
+  font-family: var(--font-ibm-plex-mono), monospace;
+}

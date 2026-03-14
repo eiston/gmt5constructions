@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum QuoteStatus {
+  PENDING
+  CONFIRMED
+}
+
+model Contact {
+  id         String   @id @default(cuid())
+  whatsappId String   @unique
+  name       String?
+  flowState  String?
+  flowData   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  messages      Message[]
+  quoteRequests QuoteRequest[]
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  contactId String
+  role      MessageRole
+  content   String
+  createdAt DateTime    @default(now())
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, createdAt])
+}
+
+model QuoteRequest {
+  id            String      @id @default(cuid())
+  contactId     String
+  fullName      String
+  serviceType   String
+  propertySize  String
+  address       String
+  preferredDate String
+  notes         String?
+  status        QuoteStatus @default(PENDING)
+  createdAt     DateTime    @default(now())
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, createdAt])
+}
