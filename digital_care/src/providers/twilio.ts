@@ -44,7 +44,7 @@ export const startTwilioBot = async (): Promise<void> => {
       const whatsappId = normalizeTwilioAddress(fromRaw);
 
       const replies = await handleIncomingText({
-        whatsappId,
+        channelUserId: whatsappId,
         text: body,
         pushName: profileName,
         channel: "twilio"

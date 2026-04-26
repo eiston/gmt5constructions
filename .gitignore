@@ -1,0 +1,10 @@
+downloads/
+
+lidar-map-viewer/node_modules/
+lidar-map-viewer/dist/
+lidar-map-viewer/.env
+lidar-map-viewer/.env.local
+lidar-map-viewer/.env.*.local
+
+*.log
+.DS_Store

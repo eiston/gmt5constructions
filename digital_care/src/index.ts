@@ -2,6 +2,7 @@ import pino from "pino";
 import { prisma } from "./lib/prisma";
 import { env } from "./config";
 import { startBaileysBot } from "./providers/baileys";
+import { startMetaBot } from "./providers/meta";
 import { startTwilioBot } from "./providers/twilio";
 
 const logger = pino({ level: "info" });
@@ -11,6 +12,11 @@ const start = async (): Promise<void> => {
 
   if (env.CHAT_PROVIDER === "twilio") {
     await startTwilioBot();
+    return;
+  }
+
+  if (env.CHAT_PROVIDER === "meta") {
+    await startMetaBot();
     return;
   }
 

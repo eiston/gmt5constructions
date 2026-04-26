@@ -167,7 +167,7 @@ export const startBaileysBot = async (): Promise<void> => {
 
       try {
         const replies = await handleIncomingText({
-          whatsappId,
+          channelUserId: whatsappId,
           text,
           pushName: message.pushName ?? undefined,
           channel: "baileys"

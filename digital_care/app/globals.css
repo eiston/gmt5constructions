@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 42 32% 96%;
+  --foreground: 162 20% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 162 20% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 162 20% 14%;
+  --primary: 161 55% 28%;
+  --primary-foreground: 43 57% 97%;
+  --secondary: 41 36% 90%;
+  --secondary-foreground: 162 20% 18%;
+  --muted: 40 24% 92%;
+  --muted-foreground: 155 10% 36%;
+  --accent: 23 75% 56%;
+  --accent-foreground: 45 57% 97%;
+  --destructive: 0 77% 46%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 40 22% 84%;
+  --input: 40 22% 84%;
+  --ring: 161 55% 28%;
+  --radius: 1rem;
+}
+
+* {
+  @apply border-border;
+}
+
+body {
+  @apply bg-background text-foreground min-h-screen;
+  background-image:
+    radial-gradient(circle at top left, rgba(217, 119, 6, 0.15), transparent 28%),
+    radial-gradient(circle at top right, rgba(22, 101, 52, 0.12), transparent 24%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.75));
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+}

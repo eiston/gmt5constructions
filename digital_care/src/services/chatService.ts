@@ -2,8 +2,10 @@ import { Contact, MessageRole } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { geocodeAddress } from "./maps";
 import { upsertProjectLead } from "./googleSheets";
-import { getNextAvailableSlots } from "./scheduling";
+import { createAppointment, getNextAvailableSlots, normalizeWindowKey } from "./scheduling";
 import { ConversationState, runConversationTurn } from "./gemini";
+
+export type ChatChannel = "baileys" | "twilio" | "meta_messenger" | "meta_instagram";
 
 const PORTFOLIO_CATALOG: Array<{ type: string; link: string; keywords: RegExp }> = [
   {
@@ -43,11 +45,11 @@ const PORTFOLIO_CATALOG: Array<{ type: string; link: string; keywords: RegExp }>
   }
 ];
 
-const ensureContact = async (whatsappId: string, pushName?: string): Promise<Contact> => {
+const ensureContact = async (channelUserId: string, pushName?: string): Promise<Contact> => {
   return prisma.contact.upsert({
-    where: { whatsappId },
+    where: { whatsappId: channelUserId },
     create: {
-      whatsappId,
+      whatsappId: channelUserId,
       name: pushName
     },
     update: {
@@ -170,40 +172,87 @@ const maybeGeocode = async (state: ConversationState): Promise<ConversationState
   };
 };
 
-const maybeCreateQuoteRequest = async (contactId: string, state: ConversationState): Promise<void> => {
+const ensureBookedAppointment = async (
+  contactId: string,
+  state: ConversationState,
+  channel: ChatChannel
+): Promise<{ ok: true; normalizedSlot: string } | { ok: false; suggestions: string[] }> => {
   if (!state.userAlias || !state.projectInquiry || !state.address || !state.timeWindow || !state.timeConfirmed) {
-    return;
+    return { ok: false, suggestions: [] };
   }
 
-  const existing = await prisma.quoteRequest.findFirst({
+  const normalizedSlot = normalizeWindowKey(state.timeWindow);
+  if (!normalizedSlot) {
+    return { ok: false, suggestions: await getNextAvailableSlots(3, state.verifiedAddress ?? state.address) };
+  }
+
+  const existingQuote = await prisma.quoteRequest.findFirst({
     where: {
       contactId,
       address: state.address,
-      preferredDate: state.timeWindow
+      preferredDate: normalizedSlot
     }
   });
 
-  if (existing) {
-    return;
+  const createdQuote = !existingQuote;
+  const quoteRequest =
+    existingQuote ??
+    (await prisma.quoteRequest.create({
+      data: {
+        contactId,
+        fullName: state.userAlias,
+        serviceType: state.projectInquiry,
+        propertySize: "Not provided",
+        address: state.address,
+        preferredDate: normalizedSlot,
+        notes: state.portfolioLink ?? null
+      }
+    }));
+
+  const existingAppointment = await prisma.appointment.findFirst({
+    where: { quoteRequestId: quoteRequest.id }
+  });
+
+  if (existingAppointment) {
+    return { ok: true, normalizedSlot };
   }
 
-  await prisma.quoteRequest.create({
-    data: {
-      contactId,
-      fullName: state.userAlias,
-      serviceType: state.projectInquiry,
-      propertySize: "Not provided",
-      address: state.address,
-      preferredDate: state.timeWindow,
-      notes: state.portfolioLink ?? null
-    }
+  const created = await createAppointment({
+    contactId,
+    fullName: state.userAlias,
+    projectInquiry: state.projectInquiry,
+    channel,
+    address: state.address,
+    verifiedAddress: state.verifiedAddress ?? null,
+    city: state.city ?? null,
+    slot: normalizedSlot,
+    notes: state.portfolioLink ?? null,
+    quoteRequestId: quoteRequest.id
   });
+
+  if (!created.ok) {
+    if (createdQuote) {
+      await prisma.quoteRequest.delete({
+        where: { id: quoteRequest.id }
+      });
+    }
+    return { ok: false, suggestions: created.suggestions };
+  }
+
+  if (quoteRequest.preferredDate !== created.normalizedSlot) {
+    await prisma.quoteRequest.update({
+      where: { id: quoteRequest.id },
+      data: { preferredDate: created.normalizedSlot }
+    });
+  }
+
+  return { ok: true, normalizedSlot: created.normalizedSlot };
 };
 
 const maybeUpsertSheet = async (
   contact: Contact,
   state: ConversationState,
-  channel: "baileys" | "twilio"
+  channel: ChatChannel
 ): Promise<void> => {
   if (!state.userAlias || !state.projectInquiry || !state.address || !state.timeWindow || !state.timeConfirmed) {
     return;
@@ -224,17 +273,17 @@ const maybeUpsertSheet = async (
 };
 
 export const handleIncomingText = async (params: {
-  whatsappId: string;
+  channelUserId: string;
   text: string;
   pushName?: string;
-  channel: "baileys" | "twilio";
+  channel: ChatChannel;
 }): Promise<string[]> => {
   const trimmedText = params.text.trim();
   if (!trimmedText) {
     return [];
   }
 
-  const contact = await ensureContact(params.whatsappId, params.pushName);
+  const contact = await ensureContact(params.channelUserId, params.pushName);
   await saveMessage(contact.id, "USER", trimmedText);
 
   const history = await buildHistoryTranscript(contact.id);
@@ -315,7 +364,24 @@ export const handleIncomingText = async (params: {
   state = await maybeGeocode(state);
 
   if (hasRequiredBookingFields(state) && state.timeConfirmed) {
-    await maybeCreateQuoteRequest(contact.id, state);
+    const booking = await ensureBookedAppointment(contact.id, state, params.channel);
+    if (!booking.ok) {
+      state.timeConfirmed = false;
+      state.detailsConfirmationPending = false;
+      state.detailsConfirmed = false;
+
+      const fallbackReply = chinese
+        ? `这个时间现在不能预约。请从下面时间里选一个：\n${booking.suggestions.join("\n")}`
+        : `That time is not available. Please choose one of these windows:\n${booking.suggestions.join("\n")}`;
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: { flowState: "LLM", flowData: state }
+      });
+      await saveMessage(contact.id, "ASSISTANT", fallbackReply);
+      return [fallbackReply];
+    }
+
+    state.timeWindow = booking.normalizedSlot;
     await maybeUpsertSheet(contact, state, params.channel);
 
     if (!state.detailsConfirmed && !state.detailsConfirmationPending) {

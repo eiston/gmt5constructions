@@ -18,6 +18,18 @@ enum QuoteStatus {
   CONFIRMED
 }
 
+enum AppointmentPeriod {
+  MORNING
+  AFTERNOON
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELED
+  COMPLETED
+}
+
 model Contact {
   id         String   @id @default(cuid())
   whatsappId String   @unique
@@ -29,6 +41,7 @@ model Contact {
 
   messages      Message[]
   quoteRequests QuoteRequest[]
+  appointments  Appointment[]
 }
 
 model Message {
@@ -58,4 +71,55 @@ model QuoteRequest {
   contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
   @@index([contactId, createdAt])
+}
+
+model BookingSettings {
+  id              String          @id
+  timezone        String          @default("America/Los_Angeles")
+  minimumLeadDays Int             @default(3)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  windows BookingWindow[]
+}
+
+model BookingWindow {
+  id         String            @id @default(cuid())
+  settingsId String
+  dayOfWeek  Int
+  period     AppointmentPeriod
+  label      String?
+  startHour  Int
+  endHour    Int
+  capacity   Int               @default(6)
+  enabled    Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  settings BookingSettings @relation(fields: [settingsId], references: [id], onDelete: Cascade)
+
+  @@unique([settingsId, dayOfWeek, period])
+  @@index([settingsId, dayOfWeek, enabled])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  contactId       String?
+  fullName        String
+  projectInquiry  String
+  channel         String
+  address         String
+  verifiedAddress String?
+  city            String?
+  slotDate        DateTime
+  period          AppointmentPeriod
+  windowStart     DateTime
+  windowEnd       DateTime
+  status          AppointmentStatus @default(PENDING)
+  notes           String?
+  quoteRequestId  String?           @unique
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
 }
